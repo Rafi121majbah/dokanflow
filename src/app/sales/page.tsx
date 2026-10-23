@@ -53,6 +53,7 @@ type SaleResult = {
 type ReceiptDetails = {
   customerName: string;
   customerPhone: string;
+  customerEmail: string;
   paymentMethod: string;
   notes: string;
   createdAt: string;
@@ -86,6 +87,7 @@ export default function SalesPage() {
   const [cart, setCart] = useState<CartItem[]>([]);
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
+  const [customerEmail, setCustomerEmail] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("cash");
   const [paidAmount, setPaidAmount] = useState("");
   const [notes, setNotes] = useState("");
@@ -252,6 +254,7 @@ export default function SalesPage() {
     setCart([]);
     setCustomerName("");
     setCustomerPhone("");
+    setCustomerEmail("");
     setPaymentMethod("cash");
     setPaidAmount("");
     setNotes("");
@@ -307,6 +310,27 @@ export default function SalesPage() {
       }
     }
 
+    const normalizedEmail = customerEmail.trim().toLowerCase();
+
+    if (normalizedEmail) {
+      const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+      if (
+        normalizedEmail.length > 254 ||
+        !emailPattern.test(normalizedEmail)
+      ) {
+        setPageError("Customer-er valid email address dao.");
+        return;
+      }
+
+      if (!customerName.trim() || !customerPhone.trim()) {
+        setPageError(
+          "Email save korte customer name ebong phone duita-i dite hobe."
+        );
+        return;
+      }
+    }
+
     if (
       paymentMethod === "due" &&
       (!customerName.trim() || !customerPhone.trim())
@@ -341,22 +365,27 @@ export default function SalesPage() {
       const details: ReceiptDetails = {
         customerName: customerName.trim(),
         customerPhone: customerPhone.trim(),
+        customerEmail: normalizedEmail,
         paymentMethod,
         notes: notes.trim(),
         createdAt: new Date().toLocaleString("en-BD"),
       };
 
-      const { data, error } = await supabase.rpc("record_pos_sale", {
-        p_items: cart.map((item) => ({
-          product_id: item.product.id,
-          quantity: item.quantity,
-        })),
-        p_customer_name: details.customerName || null,
-        p_customer_phone: details.customerPhone || null,
-        p_payment_method: paymentMethod,
-        p_notes: details.notes || null,
-        p_paid_amount: paymentMethod === "due" ? 0 : amountPaid,
-      });
+      const { data, error } = await supabase.rpc(
+        "record_pos_sale_with_email",
+        {
+          p_items: cart.map((item) => ({
+            product_id: item.product.id,
+            quantity: item.quantity,
+          })),
+          p_customer_name: details.customerName || null,
+          p_customer_phone: details.customerPhone || null,
+          p_payment_method: paymentMethod,
+          p_notes: details.notes || null,
+          p_paid_amount: paymentMethod === "due" ? 0 : amountPaid,
+          p_customer_email: details.customerEmail || null,
+        }
+      );
 
       if (error) {
         setPageError(error.message);
@@ -380,6 +409,7 @@ export default function SalesPage() {
       setCart([]);
       setCustomerName("");
       setCustomerPhone("");
+      setCustomerEmail("");
       setPaymentMethod("cash");
       setPaidAmount("");
       setNotes("");
@@ -537,6 +567,12 @@ export default function SalesPage() {
                 {receiptDetails?.customerPhone && (
                   <p>
                     <strong>Phone:</strong> {receiptDetails.customerPhone}
+                  </p>
+                )}
+
+                {receiptDetails?.customerEmail && (
+                  <p className="break-all">
+                    <strong>Email:</strong> {receiptDetails.customerEmail}
                   </p>
                 )}
 
@@ -811,6 +847,23 @@ export default function SalesPage() {
                   inputMode="tel"
                   className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
                 />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-sm font-medium text-gray-700">
+                  Customer Email (Optional)
+                </label>
+                <input
+                  type="email"
+                  value={customerEmail}
+                  onChange={(event) => setCustomerEmail(event.target.value)}
+                  placeholder="customer@example.com"
+                  autoComplete="email"
+                  className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+                />
+                <p className="mt-1 text-xs text-gray-500">
+                  Email save korte customer name ebong phone-o dite hobe.
+                </p>
               </div>
 
               <div>
