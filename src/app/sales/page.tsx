@@ -73,7 +73,7 @@ const paymentLabel = (method: string) =>
   paymentMethods.find((item) => item.value === method)?.label ?? method;
 
 const money = (value: number | string | null | undefined) =>
-  `৳${Number(value ?? 0).toLocaleString("en-BD", {
+  `BDT ${Number(value ?? 0).toLocaleString("en-BD", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
@@ -96,6 +96,7 @@ export default function SalesPage() {
   const [receipt, setReceipt] = useState<SaleResult | null>(null);
   const [receiptDetails, setReceiptDetails] =
     useState<ReceiptDetails | null>(null);
+  const [emailStatus, setEmailStatus] = useState("");
 
   const loadBatches = useCallback(async () => {
     setBatchError("");
@@ -156,7 +157,6 @@ export default function SalesPage() {
         remaining -= take;
       }
 
-      // Fallback for products that do not have batch records.
       if (remaining > 0 && productBatches.length === 0) {
         total += remaining * Number(item.product.sellPrice);
         remaining = 0;
@@ -188,6 +188,7 @@ export default function SalesPage() {
     setPageError("");
     setReceipt(null);
     setReceiptDetails(null);
+    setEmailStatus("");
 
     if (Number(product.stockQty) <= 0) {
       setPageError(`${product.name}: stock nei.`);
@@ -222,6 +223,7 @@ export default function SalesPage() {
     setPageError("");
     setReceipt(null);
     setReceiptDetails(null);
+    setEmailStatus("");
 
     if (!Number.isInteger(value) || value < 1) return;
 
@@ -248,6 +250,7 @@ export default function SalesPage() {
     setReceipt(null);
     setReceiptDetails(null);
     setPageError("");
+    setEmailStatus("");
   }
 
   function clearCart() {
@@ -261,6 +264,7 @@ export default function SalesPage() {
     setPageError("");
     setReceipt(null);
     setReceiptDetails(null);
+    setEmailStatus("");
   }
 
   async function checkout() {
@@ -269,6 +273,7 @@ export default function SalesPage() {
     setPageError("");
     setReceipt(null);
     setReceiptDetails(null);
+    setEmailStatus("");
 
     if (cart.length === 0) {
       setPageError("Age cart-e product add koro.");
@@ -403,7 +408,64 @@ export default function SalesPage() {
         return;
       }
 
-      // Save receipt details before clearing the checkout form.
+      // Sale save howar por email alada kore pathano hoy.
+      // Email fail hole sale abar submit kora hobe na.
+      if (details.customerEmail) {
+        setEmailStatus("Sending receipt email...");
+
+        try {
+          const emailItems = (result.items ?? []).map((item) => ({
+            product_name: item.product_name ?? "Product",
+            quantity: Number(item.quantity),
+            unit_price: Number(item.unit_price),
+            line_total: Number(
+              item.line_total ??
+                Number(item.quantity) * Number(item.unit_price)
+            ),
+          }));
+
+          if (emailItems.length === 0) {
+            setEmailStatus(
+              "Sale saved, but email was not sent: receipt items are missing."
+            );
+          } else {
+            const { data: emailData, error: emailError } =
+              await supabase.functions.invoke("send-sale-receipt", {
+                body: {
+                  email: details.customerEmail,
+                  customerName: details.customerName || "Customer",
+                  saleId: result.sale_id ?? "",
+                  items: emailItems,
+                  total: Number(result.total_amount ?? 0),
+                  paid: Number(result.paid_amount ?? 0),
+                  due: Number(result.due_amount ?? 0),
+                },
+              });
+
+            if (emailError) {
+              console.error("Receipt email error:", emailError);
+              setEmailStatus(
+                "Sale saved successfully, but receipt email could not be sent."
+              );
+            } else if (emailData?.success) {
+              setEmailStatus(
+                `Receipt email request accepted for ${details.customerEmail}.`
+              );
+            } else {
+              console.error("Receipt email response:", emailData);
+              setEmailStatus(
+                "Sale saved successfully, but the email request was rejected."
+              );
+            }
+          }
+        } catch (emailError) {
+          console.error("Receipt email error:", emailError);
+          setEmailStatus(
+            "Sale saved successfully, but receipt email could not be sent."
+          );
+        }
+      }
+
       setReceiptDetails(details);
       setReceipt(result);
       setCart([]);
@@ -524,6 +586,15 @@ export default function SalesPage() {
                 Bill total: {money(receiptTotal)} · Paid: {money(receiptPaid)} ·
                 Due: {money(receiptDue)}
               </p>
+
+              {emailStatus && (
+                <p
+                  className="mt-2 break-words text-sm text-gray-700"
+                  role="status"
+                >
+                  {emailStatus}
+                </p>
+              )}
 
               <div className="mt-4 flex flex-wrap gap-2">
                 <button
