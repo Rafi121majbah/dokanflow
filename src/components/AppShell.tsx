@@ -1,4 +1,3 @@
-
 "use client";
 
 import Link from "next/link";
@@ -11,12 +10,9 @@ type MenuItem = {
 };
 
 const menu: MenuItem[] = [
+  // Available / Working pages
   { label: "Dashboard", href: "/" },
   { label: "Products", href: "/products" },
-  { label: "Categories" },
-  { label: "Barcode & Labels" },
-  { label: "Point of Sale" },
-  { label: "Inventory" },
   { label: "Daily Purchase", href: "/purchases" },
   { label: "Daily Sales", href: "/sales" },
   { label: "Sales History", href: "/sales-history" },
@@ -24,6 +20,12 @@ const menu: MenuItem[] = [
   { label: "Transaction History", href: "/transactions" },
   { label: "Expenses", href: "/expenses" },
   { label: "Profit Reports", href: "/profit-reports" },
+
+  // Coming Soon pages — kept at the bottom
+  { label: "Categories" },
+  { label: "Barcode & Labels" },
+  { label: "Point of Sale" },
+  { label: "Inventory" },
   { label: "Settings" },
 ];
 
