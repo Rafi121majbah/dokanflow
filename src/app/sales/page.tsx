@@ -138,37 +138,41 @@ export default function SalesPage() {
     [cart]
   );
 
-  const cartLines = useMemo(() => {
-    return cart.map((item) => {
-      let remaining = item.quantity;
-      let total = 0;
+  const cartLines = useMemo(
+    () =>
+      cart.map((item) => {
+        let remaining = item.quantity;
+        let total = 0;
 
-      const productBatches = batches.filter(
-        (batch) => batch.product_id === item.product.id
-      );
+        const productBatches = batches.filter(
+          (batch) => batch.product_id === item.product.id
+        );
 
-      for (const batch of productBatches) {
-        if (remaining <= 0) break;
+        for (const batch of productBatches) {
+          if (remaining <= 0) break;
 
-        const available = Number(batch.quantity_remaining);
-        const take = Math.min(remaining, available);
+          const take = Math.min(
+            remaining,
+            Number(batch.quantity_remaining)
+          );
 
-        total += take * Number(batch.selling_price);
-        remaining -= take;
-      }
+          total += take * Number(batch.selling_price);
+          remaining -= take;
+        }
 
-      if (remaining > 0 && productBatches.length === 0) {
-        total += remaining * Number(item.product.sellPrice);
-        remaining = 0;
-      }
+        if (remaining > 0 && productBatches.length === 0) {
+          total += remaining * Number(item.product.sellPrice);
+          remaining = 0;
+        }
 
-      return {
-        ...item,
-        estimatedTotal: total,
-        remainingUnpriced: remaining,
-      };
-    });
-  }, [cart, batches]);
+        return {
+          ...item,
+          estimatedTotal: total,
+          remainingUnpriced: remaining,
+        };
+      }),
+    [cart, batches]
+  );
 
   const estimatedTotal = useMemo(
     () => cartLines.reduce((sum, item) => sum + item.estimatedTotal, 0),
@@ -393,7 +397,7 @@ export default function SalesPage() {
       );
 
       if (error) {
-        setPageError(error.message);
+        setPageError("Sale save failed: " + error.message);
         return;
       }
 
@@ -408,8 +412,20 @@ export default function SalesPage() {
         return;
       }
 
-      // Sale save howar por email alada kore pathano hoy.
-      // Email fail hole sale abar submit kora hobe na.
+      // Save the receipt immediately after the sale succeeds.
+      // Never retry the sale just because email sending fails.
+      setReceiptDetails(details);
+      setReceipt(result);
+      setCart([]);
+      setCustomerName("");
+      setCustomerPhone("");
+      setCustomerEmail("");
+      setPaymentMethod("cash");
+      setPaidAmount("");
+      setNotes("");
+
+      await loadBatches();
+
       if (details.customerEmail) {
         setEmailStatus("Sending receipt email...");
 
@@ -426,7 +442,7 @@ export default function SalesPage() {
 
           if (emailItems.length === 0) {
             setEmailStatus(
-              "Sale saved, but email was not sent: receipt items are missing."
+              "Sale saved, but email was not sent: receipt items are missing from the database response. Check the RPC result."
             );
           } else {
             const { data: emailData, error: emailError } =
@@ -443,40 +459,63 @@ export default function SalesPage() {
               });
 
             if (emailError) {
-              console.error("Receipt email error:", emailError);
+              console.error("Receipt email function error:", emailError);
+
+              let detailsMessage = emailError.message;
+
+              try {
+                const response = (
+                  emailError as typeof emailError & {
+                    context?: Response;
+                  }
+                ).context;
+
+                if (response) {
+                  const responseText = await response.clone().text();
+                  if (responseText) {
+                    detailsMessage += ` | Details: ${responseText}`;
+                  }
+                }
+              } catch (readError) {
+                console.error("Could not read email error details:", readError);
+              }
+
               setEmailStatus(
-                "Sale saved successfully, but receipt email could not be sent."
-              );
-            } else if (emailData?.success) {
-              setEmailStatus(
-                `Receipt email request accepted for ${details.customerEmail}.`
+                `Sale saved, but email request failed: ${detailsMessage}`
               );
             } else {
-              console.error("Receipt email response:", emailData);
-              setEmailStatus(
-                "Sale saved successfully, but the email request was rejected."
-              );
+              console.log("Receipt email function response:", emailData);
+
+              if (emailData?.success === true) {
+                setEmailStatus(
+                  `Email function reported success for ${details.customerEmail}. Check Resend Logs to confirm delivery.`
+                );
+              } else {
+                const responseMessage =
+                  emailData?.error ||
+                  emailData?.message ||
+                  JSON.stringify(emailData);
+
+                setEmailStatus(
+                  `Sale saved, but email was not confirmed as sent. Function response: ${responseMessage}`
+                );
+              }
             }
           }
         } catch (emailError) {
-          console.error("Receipt email error:", emailError);
+          console.error("Receipt email unexpected error:", emailError);
+
           setEmailStatus(
-            "Sale saved successfully, but receipt email could not be sent."
+            `Sale saved, but email sending encountered an error: ${
+              emailError instanceof Error
+                ? emailError.message
+                : String(emailError)
+            }`
           );
         }
+      } else {
+        setEmailStatus("");
       }
-
-      setReceiptDetails(details);
-      setReceipt(result);
-      setCart([]);
-      setCustomerName("");
-      setCustomerPhone("");
-      setCustomerEmail("");
-      setPaymentMethod("cash");
-      setPaidAmount("");
-      setNotes("");
-
-      await loadBatches();
     } catch (error) {
       setPageError(
         error instanceof Error ? error.message : "Unexpected error hoyeche."
@@ -521,14 +560,16 @@ export default function SalesPage() {
             #pos-print-receipt table {
               width: 100% !important;
               border-collapse: collapse !important;
+              table-layout: fixed !important;
             }
 
             #pos-print-receipt th,
             #pos-print-receipt td {
-              padding: 4px 0 !important;
+              padding: 4px 2px !important;
               border-bottom: 1px dashed #999 !important;
               text-align: left !important;
               overflow-wrap: anywhere !important;
+              word-break: break-word !important;
             }
 
             #pos-print-receipt .receipt-right {
@@ -653,7 +694,13 @@ export default function SalesPage() {
                 </p>
               </div>
 
-              <table className="mt-4 text-sm">
+              <table className="mt-4 w-full table-fixed text-xs">
+                <colgroup>
+                  <col style={{ width: "38%" }} />
+                  <col style={{ width: "12%" }} />
+                  <col style={{ width: "25%" }} />
+                  <col style={{ width: "25%" }} />
+                </colgroup>
                 <thead>
                   <tr>
                     <th>Item</th>
@@ -822,10 +869,7 @@ export default function SalesPage() {
                           <button
                             type="button"
                             onClick={() =>
-                              changeQuantity(
-                                item.product.id,
-                                item.quantity - 1
-                              )
+                              changeQuantity(item.product.id, item.quantity - 1)
                             }
                             disabled={item.quantity <= 1}
                             className="h-8 w-8 rounded-md border border-gray-300 font-bold disabled:opacity-40"
@@ -852,10 +896,7 @@ export default function SalesPage() {
                           <button
                             type="button"
                             onClick={() =>
-                              changeQuantity(
-                                item.product.id,
-                                item.quantity + 1
-                              )
+                              changeQuantity(item.product.id, item.quantity + 1)
                             }
                             disabled={
                               item.quantity >= Number(item.product.stockQty)
