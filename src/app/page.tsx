@@ -64,13 +64,28 @@ function formatBDT(amount: number): string {
   );
 }
 
-function getLocalDate(): string {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
+// Use Bangladesh local time for dashboard date filters. Supabase timestamps
+// are stored in UTC, so slicing the raw timestamp can show the wrong day.
+function getDhakaDateKey(value: string | Date): string {
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
 
-  return year + "-" + month + "-" + day;
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Dhaka",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+
+  const year = parts.find((part) => part.type === "year")?.value ?? "";
+  const month = parts.find((part) => part.type === "month")?.value ?? "";
+  const day = parts.find((part) => part.type === "day")?.value ?? "";
+
+  return year && month && day ? `${year}-${month}-${day}` : "";
+}
+
+function getLocalDate(): string {
+  return getDhakaDateKey(new Date());
 }
 
 function getMonthStart(date: string): string {
@@ -218,31 +233,31 @@ export default function Home() {
   const monthStart = getMonthStart(today);
 
   const todaysSales = today
-    ? sales.filter((sale) => sale.sale_date.slice(0, 10) === today)
+    ? sales.filter((sale) => getDhakaDateKey(sale.sale_date) === today)
     : [];
 
   const todaysPurchases = today
     ? purchases.filter(
-        (purchase) => purchase.purchase_date.slice(0, 10) === today
+        (purchase) => getDhakaDateKey(purchase.purchase_date) === today
       )
     : [];
 
   const todaysExpenses = today
     ? expenses.filter(
-        (expense) => expense.expense_date.slice(0, 10) === today
+        (expense) => getDhakaDateKey(expense.expense_date) === today
       )
     : [];
 
   const monthlySales = monthStart
     ? sales.filter((sale) => {
-        const date = sale.sale_date.slice(0, 10);
+        const date = getDhakaDateKey(sale.sale_date);
         return date >= monthStart && date <= today;
       })
     : [];
 
   const monthlyExpenses = monthStart
     ? expenses.filter((expense) => {
-        const date = expense.expense_date.slice(0, 10);
+        const date = getDhakaDateKey(expense.expense_date);
         return date >= monthStart && date <= today;
       })
     : [];
