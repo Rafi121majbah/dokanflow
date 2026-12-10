@@ -4,29 +4,19 @@
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
 
-export default function ResetPasswordPage() {
-  const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
+export default function ForgotPasswordPage() {
+  const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
 
   async function handleReset(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setMessage("");
-
-    if (password.length < 8) {
-      setMessage("Password must be at least 8 characters.");
-      return;
-    }
-
-    if (password !== confirmPassword) {
-      setMessage("Passwords do not match.");
-      return;
-    }
-
     setLoading(true);
 
-    const { error } = await supabase.auth.updateUser({ password });
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: `${window.location.origin}/reset-password`,
+    });
 
     setLoading(false);
 
@@ -35,7 +25,7 @@ export default function ResetPasswordPage() {
       return;
     }
 
-    setMessage("Password updated successfully! You can now log in.");
+    setMessage("Password reset link sent! Please check your email.");
   }
 
   return (
@@ -46,44 +36,26 @@ export default function ResetPasswordPage() {
       >
         <div>
           <h1 className="text-2xl font-bold text-gray-900">
-            Reset Password
+            Forgot Password?
           </h1>
           <p className="mt-2 text-sm text-gray-600">
-            Enter your new password below.
+            Enter your email address to receive a password reset link.
           </p>
         </div>
 
         <div className="space-y-2">
-          <label htmlFor="password" className="block text-sm font-medium">
-            New password
+          <label htmlFor="email" className="block text-sm font-medium">
+            Email address
           </label>
-          <input
-            id="password"
-            type="password"
-            required
-            minLength={8}
-            autoComplete="new-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="w-full rounded-lg border border-gray-300 px-3 py-2"
-            placeholder="At least 8 characters"
-          />
-        </div>
 
-        <div className="space-y-2">
-          <label htmlFor="confirmPassword" className="block text-sm font-medium">
-            Confirm new password
-          </label>
           <input
-            id="confirmPassword"
-            type="password"
+            id="email"
+            type="email"
             required
-            minLength={8}
-            autoComplete="new-password"
-            value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
             className="w-full rounded-lg border border-gray-300 px-3 py-2"
-            placeholder="Enter password again"
+            placeholder="Enter your email"
           />
         </div>
 
@@ -98,7 +70,7 @@ export default function ResetPasswordPage() {
           disabled={loading}
           className="w-full rounded-lg bg-black px-4 py-3 font-medium text-white disabled:opacity-50"
         >
-          {loading ? "Updating..." : "Update Password"}
+          {loading ? "Sending..." : "Send Reset Link"}
         </button>
 
         <a href="/login" className="block text-center text-sm underline">
