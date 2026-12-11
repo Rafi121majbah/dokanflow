@@ -1,8 +1,10 @@
+
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useState, type ReactNode } from "react";
+import { supabase } from "@/lib/supabase";
 
 type MenuItem = {
   label: string;
@@ -10,7 +12,6 @@ type MenuItem = {
 };
 
 const menu: MenuItem[] = [
-  // Available / Working pages
   { label: "Dashboard", href: "/" },
   { label: "Products", href: "/products" },
   { label: "Daily Purchase", href: "/purchases" },
@@ -20,8 +21,6 @@ const menu: MenuItem[] = [
   { label: "Transaction History", href: "/transactions" },
   { label: "Expenses", href: "/expenses" },
   { label: "Profit Reports", href: "/profit-reports" },
-
-  // Coming Soon pages — kept at the bottom
   { label: "Categories" },
   { label: "Barcode & Labels" },
   { label: "Point of Sale" },
@@ -31,6 +30,35 @@ const menu: MenuItem[] = [
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? "/";
+  const router = useRouter();
+
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
+
+  async function handleLogout() {
+    if (loggingOut) return;
+
+    setLoggingOut(true);
+    setLogoutError("");
+
+    try {
+      const { error } = await supabase.auth.signOut();
+
+      if (error) {
+        throw error;
+      }
+
+      router.replace("/login");
+      router.refresh();
+    } catch (error) {
+      setLogoutError(
+        error instanceof Error
+          ? error.message
+          : "Logout failed. Please try again."
+      );
+      setLoggingOut(false);
+    }
+  }
 
   return (
     <main className="min-h-screen bg-slate-50 text-slate-900 md:flex">
@@ -92,6 +120,23 @@ export function AppShell({ children }: { children: ReactNode }) {
           <p className="mt-1 text-xs text-slate-500">
             Shop management workspace
           </p>
+        </div>
+
+        <div className="mt-6 border-t border-slate-200 pt-5">
+          {logoutError && (
+            <p role="alert" className="mb-3 text-xs text-red-600">
+              {logoutError}
+            </p>
+          )}
+
+          <button
+            type="button"
+            onClick={handleLogout}
+            disabled={loggingOut}
+            className="w-full rounded-lg px-3 py-2.5 text-left text-sm font-medium text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {loggingOut ? "Logging out..." : "Log out"}
+          </button>
         </div>
       </aside>
 
