@@ -1,13 +1,11 @@
-
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 
 export default function ResetPasswordPage() {
   const router = useRouter();
-  const verificationStarted = useRef(false);
 
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -16,58 +14,43 @@ export default function ResetPasswordPage() {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    if (verificationStarted.current) return;
-    verificationStarted.current = true;
+    let isMounted = true;
+    let recoveryDetected = false;
+    let verificationTimeout: number | undefined;
 
-    async function verifyLink() {
-      try {
-        const url = new URL(window.location.href);
-        const code = url.searchParams.get("code");
-        const hashParams = new URLSearchParams(
-          url.hash.startsWith("#") ? url.hash.slice(1) : url.hash
-        );
+    // createBrowserClient handles the auth callback URL automatically.
+    // We only show the reset form after Supabase confirms a recovery event.
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!isMounted) return;
 
-        let error: { message: string } | null = null;
-
-        if (code) {
-          const result = await supabase.auth.exchangeCodeForSession(code);
-          error = result.error;
-        } else {
-          const accessToken = hashParams.get("access_token");
-          const refreshToken = hashParams.get("refresh_token");
-
-          if (accessToken && refreshToken) {
-            const result = await supabase.auth.setSession({
-              access_token: accessToken,
-              refresh_token: refreshToken,
-            });
-
-            error = result.error;
-          } else {
-            setMessage(
-              "Reset link is missing. Please request a new password reset email."
-            );
-            return;
-          }
+      if (event === "PASSWORD_RECOVERY" && session) {
+        recoveryDetected = true;
+        if (verificationTimeout !== undefined) {
+          window.clearTimeout(verificationTimeout);
         }
-
-        if (error) {
-          setMessage(`Verification failed: ${error.message}`);
-          return;
-        }
-
         setValidSession(true);
         setMessage("");
-      } catch (err) {
-        setMessage(
-          err instanceof Error
-            ? `Verification failed: ${err.message}`
-            : "Something went wrong while verifying the reset link."
-        );
       }
-    }
+    });
 
-    verifyLink();
+    // If Supabase does not emit a recovery event, do not treat an ordinary
+    // pre-existing signed-in session as permission to reset the password.
+    verificationTimeout = window.setTimeout(() => {
+      if (!isMounted || recoveryDetected) return;
+
+      setValidSession(false);
+      setMessage(
+        "This reset link could not be verified. Please request a new password reset email and open the newest link in the same browser."
+      );
+    }, 5000);
+
+    return () => {
+      isMounted = false;
+      if (verificationTimeout !== undefined) {
+        window.clearTimeout(verificationTimeout);
+      }
+      data.subscription.unsubscribe();
+    };
   }, []);
 
   async function handleReset(e: FormEvent<HTMLFormElement>) {
@@ -87,9 +70,7 @@ export default function ResetPasswordPage() {
     setLoading(true);
 
     try {
-      const { error } = await supabase.auth.updateUser({
-        password,
-      });
+      const { error } = await supabase.auth.updateUser({ password });
 
       if (error) {
         setMessage(`Password update failed: ${error.message}`);
@@ -98,7 +79,7 @@ export default function ResetPasswordPage() {
 
       setMessage("Password updated successfully! Redirecting to login...");
 
-      setTimeout(() => {
+      window.setTimeout(() => {
         router.replace("/login");
       }, 2000);
     } catch (err) {
@@ -119,10 +100,7 @@ export default function ResetPasswordPage() {
         className="w-full max-w-md space-y-5 rounded-2xl bg-white p-8 shadow"
       >
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">
-            Reset Password
-          </h1>
-
+          <h1 className="text-2xl font-bold text-gray-900">Reset Password</h1>
           <p className="mt-2 text-sm text-gray-600">
             Enter your new password below.
           </p>
@@ -134,7 +112,6 @@ export default function ResetPasswordPage() {
               <label className="block text-sm font-medium text-gray-700">
                 New Password
               </label>
-
               <input
                 type="password"
                 required
@@ -151,7 +128,6 @@ export default function ResetPasswordPage() {
               <label className="block text-sm font-medium text-gray-700">
                 Confirm Password
               </label>
-
               <input
                 type="password"
                 required
@@ -175,19 +151,13 @@ export default function ResetPasswordPage() {
         )}
 
         {message && (
-          <p
-            role="status"
-            className="text-sm text-blue-700 break-words"
-          >
+          <p role="status" className="break-words text-sm text-blue-700">
             {message}
           </p>
         )}
 
         {!validSession && (
-          <a
-            href="/login"
-            className="block text-center text-sm text-gray-600 underline"
-          >
+          <a href="/login" className="block text-center text-sm text-gray-600 underline">
             Back to Login
           </a>
         )}
