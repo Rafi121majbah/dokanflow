@@ -3,8 +3,6 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 export async function proxy(request: NextRequest) {
-  console.log("DOKANFLOW PROXY RUNNING:", request.nextUrl.pathname);
-
   let response = NextResponse.next({ request });
 
   const supabase = createServerClient(
@@ -38,6 +36,7 @@ export async function proxy(request: NextRequest) {
   if (error || !user) {
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("redirectTo", request.nextUrl.pathname);
+
     return NextResponse.redirect(loginUrl);
   }
 
@@ -45,5 +44,15 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/", "/products/:path*"],
+  matcher: [
+    "/",
+    "/customer-dues/:path*",
+    "/expenses/:path*",
+    "/products/:path*",
+    "/profit-reports/:path*",
+    "/purchases/:path*",
+    "/sales/:path*",
+    "/sales-history/:path*",
+    "/transactions/:path*",
+  ],
 };
