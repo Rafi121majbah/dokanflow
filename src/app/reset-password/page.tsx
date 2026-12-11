@@ -1,8 +1,13 @@
+
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { supabase } from "@/lib/supabase";
+import {
+  clearPasswordRecoverySession,
+  isPasswordRecoverySessionActive,
+  supabase,
+} from "@/lib/supabase";
 
 export default function ResetPasswordPage() {
   const router = useRouter();
@@ -18,37 +23,70 @@ export default function ResetPasswordPage() {
     let recoveryDetected = false;
     let verificationTimeout: number | undefined;
 
-    // createBrowserClient handles the auth callback URL automatically.
-    // We only show the reset form after Supabase confirms a recovery event.
-    const { data } = supabase.auth.onAuthStateChange((event, session) => {
-      if (!isMounted) return;
+    const confirmRecoverySession = async () => {
+      if (!isPasswordRecoverySessionActive()) return false;
 
-      if (event === "PASSWORD_RECOVERY" && session) {
+      const { data, error } = await supabase.auth.getSession();
+
+      if (!isMounted) return false;
+
+      if (error || !data.session) return false;
+
+      recoveryDetected = true;
+      setValidSession(true);
+      setMessage("");
+
+      if (verificationTimeout !== undefined) {
+        window.clearTimeout(verificationTimeout);
+      }
+
+      return true;
+    };
+
+    const { data } = supabase.auth.onAuthStateChange(
+      (event, session) => {
+        if (
+          !isMounted ||
+          event !== "PASSWORD_RECOVERY" ||
+          !session
+        ) {
+          return;
+        }
+
         recoveryDetected = true;
+        setValidSession(true);
+        setMessage("");
+
         if (verificationTimeout !== undefined) {
           window.clearTimeout(verificationTimeout);
         }
-        setValidSession(true);
-        setMessage("");
       }
-    });
+    );
 
-    // If Supabase does not emit a recovery event, do not treat an ordinary
-    // pre-existing signed-in session as permission to reset the password.
+    void confirmRecoverySession();
+
     verificationTimeout = window.setTimeout(() => {
-      if (!isMounted || recoveryDetected) return;
+      if (
+        !isMounted ||
+        recoveryDetected ||
+        isPasswordRecoverySessionActive()
+      ) {
+        return;
+      }
 
       setValidSession(false);
       setMessage(
         "This reset link could not be verified. Please request a new password reset email and open the newest link in the same browser."
       );
-    }, 5000);
+    }, 10000);
 
     return () => {
       isMounted = false;
+
       if (verificationTimeout !== undefined) {
         window.clearTimeout(verificationTimeout);
       }
+
       data.subscription.unsubscribe();
     };
   }, []);
@@ -77,6 +115,8 @@ export default function ResetPasswordPage() {
         return;
       }
 
+      clearPasswordRecoverySession();
+
       setMessage("Password updated successfully! Redirecting to login...");
 
       window.setTimeout(() => {
@@ -100,7 +140,10 @@ export default function ResetPasswordPage() {
         className="w-full max-w-md space-y-5 rounded-2xl bg-white p-8 shadow"
       >
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Reset Password</h1>
+          <h1 className="text-2xl font-bold text-gray-900">
+            Reset Password
+          </h1>
+
           <p className="mt-2 text-sm text-gray-600">
             Enter your new password below.
           </p>
@@ -112,6 +155,7 @@ export default function ResetPasswordPage() {
               <label className="block text-sm font-medium text-gray-700">
                 New Password
               </label>
+
               <input
                 type="password"
                 required
@@ -128,6 +172,7 @@ export default function ResetPasswordPage() {
               <label className="block text-sm font-medium text-gray-700">
                 Confirm Password
               </label>
+
               <input
                 type="password"
                 required
@@ -157,7 +202,10 @@ export default function ResetPasswordPage() {
         )}
 
         {!validSession && (
-          <a href="/login" className="block text-center text-sm text-gray-600 underline">
+          <a
+            href="/login"
+            className="block text-center text-sm text-gray-600 underline"
+          >
             Back to Login
           </a>
         )}
